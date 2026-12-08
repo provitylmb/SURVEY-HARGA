@@ -75,6 +75,7 @@
 
     .info-box { text-align:center; padding:2.5rem; color:#1e3a8a; background:#eff6ff; border-radius:12px; border:1px dashed #bfdbfe; font-weight:600; }
     .warn-box { background:#fff7ed; border:1px solid #fdba74; color:#9a3412; padding:10px 14px; border-radius:8px; font-size:0.85rem; margin-bottom:12px; }
+    .ket-jadwal { display:none; background:#fef2f2; border:1px solid #fca5a5; color:#dc2626; padding:10px 14px; border-radius:8px; font-size:0.85rem; font-weight:700; margin-bottom:16px; }
   </style>
 </head>
 <body>
@@ -115,6 +116,7 @@
             <input type="text" id="namaToko" placeholder="Masukkan nama resmi toko">
           </div>
         </div>
+        <div id="ketJadwal" class="ket-jadwal"></div>
         <div class="grid-2">
           <div>
             <label>Nama Personil</label>
@@ -186,6 +188,7 @@
     let isLocked = false;
     let mingguAktif = "";
     let daftarTokoMap = {};   // KODE (upper) -> nama
+    let jadwalSiap = false;   // true setelah jadwal minggu ini selesai dimuat
 
     let curPage = 1;
     const sizePerPage = 25;
@@ -248,6 +251,8 @@
       filterProds = [];
       inputPrices = {};
       daftarTokoMap = {};
+      jadwalSiap = false;
+      document.getElementById('ketJadwal').style.display = 'none';
 
       document.getElementById('listBarang').innerHTML =
         '<div style="text-align:center;padding:2rem;color:var(--color-text-sub);"><div class="spinner"></div><p>Memuat data ' + esc(mingguAktif) + '...</p></div>';
@@ -286,12 +291,14 @@
         const dl = document.getElementById('listToko');
         dl.innerHTML = '';
         (Array.isArray(jadwal) ? jadwal : []).forEach(function (t) {
-          daftarTokoMap[t.kdtk.toUpperCase()] = t.toko;
+          daftarTokoMap[String(t.kdtk).trim().toUpperCase()] = t.toko;
           const opt = document.createElement('option');
           opt.value = t.kdtk;
           opt.label = t.toko;
           dl.appendChild(opt);
         });
+        jadwalSiap = Array.isArray(jadwal);
+        isiNamaOtomatis();
 
         document.getElementById('listBarang').innerHTML = PESAN_AWAL;
         updateMetrik();
@@ -303,11 +310,28 @@
       }
     }
 
+    function tokoAdaDiJadwal(kode) {
+      return Object.prototype.hasOwnProperty.call(daftarTokoMap, kode);
+    }
+
+    function pesanTidakTerjadwal(kode) {
+      return "⛔ TOKO " + kode + " TIDAK MASUK JADWAL SURVEY (" + mingguAktif + ")";
+    }
+
     function isiNamaOtomatis() {
       if (isLocked) return;
       const kode = document.getElementById('kodeToko').value.trim().toUpperCase();
-      if (daftarTokoMap[kode]) {
-        document.getElementById('namaToko').value = daftarTokoMap[kode];
+      const ket = document.getElementById('ketJadwal');
+      const ada = tokoAdaDiJadwal(kode);
+
+      document.getElementById('namaToko').value = ada ? daftarTokoMap[kode] : '';
+
+      // keterangan muncul setelah kode diketik lengkap (4 karakter)
+      if (jadwalSiap && kode.length >= 4 && !ada) {
+        ket.innerText = pesanTidakTerjadwal(kode);
+        ket.style.display = 'block';
+      } else {
+        ket.style.display = 'none';
       }
     }
 
@@ -327,6 +351,19 @@
       }
 
       if (!isLocked) {
+        if (!jadwalSiap) {
+          alert("⏳ Jadwal survey belum termuat. Tunggu sebentar atau muat ulang halaman.");
+          return;
+        }
+        const kodeCek = kodeVal.toUpperCase();
+        if (!tokoAdaDiJadwal(kodeCek)) {
+          const ket = document.getElementById('ketJadwal');
+          ket.innerText = pesanTidakTerjadwal(kodeCek);
+          ket.style.display = 'block';
+          alert(pesanTidakTerjadwal(kodeCek));
+          return;
+        }
+
         isLocked = true;
         setIdentitasDisabled(true);
         btn.innerHTML = '<i class="ti ti-lock-open"></i> BUKA KUNCI KODE TOKO';
@@ -501,6 +538,11 @@
 
       if (!identitas.kodeToko || !identitas.namaToko || !identitas.namaSurveyor || !identitas.nik) {
         alert("⚠️ Mohon lengkapi seluruh data Identitas Toko & Surveyor!");
+        // identitas terkunci, buka field yang masih kosong supaya bisa diisi
+        ['namaToko', 'namaSurveyor', 'nik'].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (!el.value.trim()) el.disabled = false;
+        });
         window.scrollTo(0, 0);
         return;
       }
